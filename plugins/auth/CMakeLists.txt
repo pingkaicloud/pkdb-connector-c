@@ -112,10 +112,13 @@ IF(CRYPTO_PLUGIN)
   ELSEIF(WITH_SSL STREQUAL "OPENSSL" AND NOT HAVE_evp_pkey)
     MESSAGE1(PARSEC "PARSEC requires EVP_PKEY interface when built with OpenSSL.")
   ELSE()
+    # PARSEC is GPLv2-only in this source tree while the connector core is
+    # LGPL. Keep it available for explicit opt-in builds, but exclude it from
+    # the default binary distribution.
     REGISTER_PLUGIN(TARGET parsec
             TYPE MARIADB_CLIENT_PLUGIN_AUTH
             CONFIGURATIONS DYNAMIC STATIC OFF
-            DEFAULT DYNAMIC
+            DEFAULT OFF
             SOURCES ${AUTH_DIR}/parsec.c ${CRYPT_SOURCE}
             LIBRARIES ${CRYPT_LIBS} ${PARSEC_EXTRA_LIBS})
   ENDIF()

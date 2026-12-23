@@ -1,0 +1,25 @@
+PingkaiDB Connector/C
+
+This project is derived from MariaDB Connector/C 3.4.13:
+https://github.com/mariadb-corporation/mariadb-connector-c
+
+The original source, copyright, and license notices are retained in the source
+files. The library is distributed under the GNU Lesser General Public License
+(see COPYING.LIB); individual files and third-party portions carry their own
+terms, listed in THIRD-PARTY-NOTICES.
+
+The upstream library, header, tool, and API names (libmariadb, include/mariadb,
+mariadb_config, libmariadb.pc, mysql_*, mariadb_*) are retained for
+compatibility with existing applications. Retaining those names does not change
+the copyright ownership or license of the upstream portions.
+
+This product includes PHP software, freely available from
+<http://www.php.net/software/>.
+
+Copyright (c) 2026 Pingkai for PingkaiDB-specific modifications.
+Copyright (c) MariaDB plc, MariaDB Corporation Ab and Monty Program Ab.
+Copyright (c) MySQL AB, MySQL Finland AB and TCX DataKonsult AB.
+Copyright (c) Oracle and/or its affiliates.
+Copyright (c) 2006-2011 The PHP Group.
+Copyright (c) 1991, 2000, 2001 Lucent Technologies.
+See the source files for the exact years and additional contributors.

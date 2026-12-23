@@ -1,0 +1,274 @@
+PingkaiDB Connector/C - Third-Party Notices
+===========================================
+
+PingkaiDB Connector/C is derived from MariaDB Connector/C 3.4.13 and is
+distributed under the GNU Lesser General Public License (see COPYING.LIB).
+The core library, optional plugins, and source tree incorporate or link
+against the third-party components listed below. All original copyright and
+license headers are retained in the corresponding source files.
+
+-------------------------------------------------------------------------------
+1. PHP mysqlnd portions (PHP License 3.01 / 3.0)
+-------------------------------------------------------------------------------
+Files:
+  - libmariadb/ma_charset.c
+  - libmariadb/ma_loaddata.c
+  - libmariadb/ma_password.c (PHP License 3.0)
+  - libmariadb/ma_stmt_codec.c
+  - libmariadb/mariadb_stmt.c
+
+Form in distribution: Compiled into the core library (libmariadb).
+
+Copyright (c) 2006-2011 The PHP Group. All rights reserved.
+
+This product includes PHP software, freely available from
+<http://www.php.net/software/>.
+
+Redistribution and use in source and binary forms, with or without
+modification, is permitted provided that the following conditions are met:
+
+  1. Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in
+     the documentation and/or other materials provided with the
+     distribution.
+  3. The name "PHP" must not be used to endorse or promote products
+     derived from this software without prior written permission. For
+     written permission, please contact group@php.net.
+  4. Products derived from this software may not be called "PHP", nor
+     may "PHP" appear in their name, without prior written permission
+     from group@php.net. You may indicate that your software works in
+     conjunction with PHP by saying "Foo for PHP" instead of calling
+     it "PHP Foo" or "phpfoo".
+  5. The PHP Group may publish revised and/or new versions of the
+     license from time to time. Each version will be given a
+     distinguishing version number. Once covered code has been
+     published under a particular version of the license, you may
+     always continue to use it under the terms of that version. You
+     may also choose to use such covered code under the terms of any
+     subsequent version of the license published by the PHP Group. No
+     one other than the PHP Group has the right to modify the terms
+     applicable to covered code created under this License.
+  6. Redistributions of any form whatsoever must retain the following
+     acknowledgment:
+     "This product includes PHP software, freely available from
+     <http://www.php.net/software/>".
+
+THIS SOFTWARE IS PROVIDED BY THE PHP DEVELOPMENT TEAM ``AS IS'' AND
+ANY EXPRESSED OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE PHP
+DEVELOPMENT TEAM OR ITS CONTRIBUTORS BE LIABLE FOR ANY DIRECT,
+INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED
+OF THE POSSIBILITY OF SUCH DAMAGE.
+
+-------------------------------------------------------------------------------
+2. David M. Gay dtoa (Permissive Notice) and ma_dtoa.c upstream notice
+-------------------------------------------------------------------------------
+Files:
+  - libmariadb/ma_dtoa.c
+
+Form in distribution: Compiled into the core library (libmariadb).
+
+Note: The upstream wrapper header of libmariadb/ma_dtoa.c carries a GNU Library
+General Public License version 2 notice (without "or any later version").
+It incorporates the following work covered by its copyright and permission
+notice:
+
+  The author of this software is David M. Gay.
+
+  Copyright (c) 1991, 2000, 2001 by Lucent Technologies.
+
+  Permission to use, copy, modify, and distribute this software for any
+  purpose without fee is hereby granted, provided that this entire notice
+  is included in all copies of any software which is or includes a copy
+  or modification of this software and in all copies of the supporting
+  documentation for such software.
+
+  THIS SOFTWARE IS BEING PROVIDED "AS IS", WITHOUT ANY EXPRESS OR IMPLIED
+  WARRANTY.  IN PARTICULAR, NEITHER THE AUTHOR NOR LUCENT MAKES ANY
+  REPRESENTATION OR WARRANTY OF ANY KIND CONCERNING THE MERCHANTABILITY
+  OF THIS SOFTWARE OR ITS FITNESS FOR ANY PARTICULAR PURPOSE.
+
+-------------------------------------------------------------------------------
+3. Dynamic Columns Header (BSD-2-Clause)
+-------------------------------------------------------------------------------
+Files:
+  - include/mariadb_dyncol.h
+
+Form in distribution: Installed as a public SDK header.
+
+Copyright (c) 2011, Monty Program Ab
+Copyright (c) 2011, Oleksandr Byelkin
+Copyright (c) 2012, 2022 MariaDB Corporation AB
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+  1. Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in
+     the documentation and/or other materials provided with the
+     distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+-------------------------------------------------------------------------------
+4. Ed25519 ref10
+-------------------------------------------------------------------------------
+Files:
+  - plugins/auth/ref10/*
+
+Form in distribution: Compiled into client_ed25519 plugin (client_ed25519.so /
+client_ed25519.dll) when enabled.
+
+The upstream ref10 source files do not carry an embedded license header; the
+upstream SUPERCOP/Ed25519 ref10 implementation is widely attributed to the
+public domain.
+
+-------------------------------------------------------------------------------
+5. GSSAPI / SSPI Authentication Plugin (BSD-2-Clause, optional)
+-------------------------------------------------------------------------------
+Files:
+  - plugins/auth/auth_gssapi_client.c
+  - plugins/auth/gssapi_client.c
+  - plugins/auth/gssapi_errmsg.c, plugins/auth/gssapi_errmsg.h
+  - plugins/auth/server_plugin.h
+  - plugins/auth/sspi_client.c, plugins/auth/sspi_common.h
+  - plugins/auth/sspi_errmsg.c
+
+Form in distribution: Built into auth_gssapi_client plugin when GSSAPI/Kerberos
+(Unix) or SSPI (Windows) is enabled.
+
+Copyright (c) 2015-2016, Shuang Qiu, Robbie Harwood,
+Vladislav Vaintroub & MariaDB Corporation
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+  1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright notice,
+     this list of conditions and the following disclaimer in the documentation
+     and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+-------------------------------------------------------------------------------
+6. remote_io Plugin (BSD-3-Clause, optional)
+-------------------------------------------------------------------------------
+Files:
+  - plugins/io/remote_io.c
+
+Form in distribution: Built into remote_io plugin when libcurl is enabled.
+
+Copyright (C) 2015 - 2018 MariaDB Corporation AB
+Copyright (c) 2003 Simtec Electronics
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+  1. Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+  3. The name of the author may not be used to endorse or promote products
+     derived from this software without prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR
+IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+-------------------------------------------------------------------------------
+7. zlib (zlib License, bundled when WITH_EXTERNAL_ZLIB=OFF)
+-------------------------------------------------------------------------------
+Files:
+  - external/zlib/*
+
+Form in distribution: Compiled into libmariadb when WITH_EXTERNAL_ZLIB=OFF;
+not bundled when built against system zlib (WITH_EXTERNAL_ZLIB=ON).
+
+Copyright notice:
+
+  (C) 1995-2022 Jean-loup Gailly and Mark Adler
+
+  This software is provided 'as-is', without any express or implied
+  warranty. In no event will the authors be held liable for any damages
+  arising from the use of this software.
+
+  Permission is granted to anyone to use this software for any purpose,
+  including commercial applications, and to alter it and redistribute it
+  freely, subject to the following restrictions:
+
+  1. The origin of this software must not be misrepresented; you must not
+     claim that you wrote the original software. If you use this software
+     in a product, an acknowledgment in the product documentation would be
+     appreciated but is not required.
+  2. Altered source versions must be plainly marked as such, and must not be
+     misrepresented as being the original software.
+  3. This notice may not be removed or altered from any source distribution.
+
+-------------------------------------------------------------------------------
+8. win-iconv (Public Domain, Windows builds only)
+-------------------------------------------------------------------------------
+Files:
+  - win-iconv/*
+
+Form in distribution: Compiled into libmariadb on Windows builds.
+Placed in the public domain by its upstream author.
+
+-------------------------------------------------------------------------------
+9. External System Libraries (not bundled in this source tree)
+-------------------------------------------------------------------------------
+Depending on build options and target platform, binary builds dynamically link
+against system-provided libraries under their own licenses, including:
+  - OpenSSL (Apache-2.0 for 3.x; OpenSSL License for 1.1.1)
+  - GnuTLS (LGPL-2.1-or-later) / Nettle (LGPL-3.0-or-later or GPL-2.0-or-later)
+  - Windows Schannel / CryptoAPI / BCrypt (OS libraries)
+  - System zlib (zlib License, when WITH_EXTERNAL_ZLIB=ON)
+  - Optional: Kerberos/GSSAPI, zstd, libcurl (when respective plugins are built)
+
+-------------------------------------------------------------------------------
+10. Source-Tree-Only GPL-2.0 Components (excluded from default binary packages)
+-------------------------------------------------------------------------------
+  - unittest/*: Unit tests under GNU GPL version 2 (see COPYING.GPL2 in source
+    distributions). Not installed in binary SDK packages.
+  - plugins/auth/parsec.c: GNU GPL version 2 only. Disabled by default
+    (CLIENT_PLUGIN_PARSEC=OFF) so it is excluded from default binary
+    distributions unless explicitly opted in.

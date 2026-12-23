@@ -57,6 +57,12 @@ MATH(EXPR MARIADB_PACKAGE_VERSION_ID "${CPACK_PACKAGE_VERSION_MAJOR} * 10000 +
                             ${CPACK_PACKAGE_VERSION_MINOR} * 100   +
                             ${CPACK_PACKAGE_VERSION_PATCH}")
 
+# Keep the library version / SONAME (libmariadb.so.3, 3.4.x) decoupled from the
+# PingkaiDB Connector/C product release version so existing consumers keep ABI
+# compatibility.
+SET(PINGKAIDB_CONNECTOR_VERSION "1.0.0" CACHE STRING
+    "PingkaiDB Connector/C product release version")
+
 ### Options ###
 IF(NOT WIN32)
   ADD_OPTION(WITH_MYSQLCOMPAT "creates libmysql* symbolic links" OFF)
@@ -524,6 +530,13 @@ ENDIF()
 INCLUDE(${CC_SOURCE_DIR}/plugins/CMakeLists.txt)
 ADD_SUBDIRECTORY(include)
 ADD_SUBDIRECTORY(libmariadb)
+IF(NOT IS_SUBPROJECT)
+  FOREACH(license_component SharedLibraries ClientPlugins Development)
+    INSTALL(FILES COPYING.LIB NOTICE THIRD-PARTY-NOTICES
+            DESTINATION share/pingkaidb-connector-c/licenses
+            COMPONENT ${license_component})
+  ENDFOREACH()
+ENDIF()
 IF((NOT WIN32) OR CYGWIN)
   ADD_SUBDIRECTORY(mariadb_config)
 ENDIF()
@@ -547,26 +560,26 @@ IF(WIN32 AND WITH_MSI AND CMAKE_BUILD_TYPE STREQUAL "RelWithDebInfo")
   ADD_SUBDIRECTORY(win/packaging)
 ENDIF()
 MESSAGE1(SYSTEM_PROCESSOR "SYSTEM processor: ${CMAKE_SYSTEM_PROCESSOR}")
-SET(CPACK_PACKAGE_VENDOR "MariaDB Corporation Ab")
-SET(CPACK_PACKAGE_DESCRIPTION "MariaDB Connector/C. A library for connecting to MariaDB and MySQL servers")
-SET(CPACK_PACKAGE_NAME "mariadb_connector_c")
+SET(CPACK_PACKAGE_VENDOR "Pingkai")
+SET(CPACK_PACKAGE_DESCRIPTION "PingkaiDB Connector/C, derived from MariaDB Connector/C")
+SET(CPACK_PACKAGE_NAME "pingkaidb-connector-c")
 STRING(TOLOWER ${CMAKE_SYSTEM_NAME} system_name)
 SET(CPACK_RESOURCE_FILE_LICENSE "${CC_SOURCE_DIR}/COPYING.LIB")
 SET(CPACK_PACKAGE_DESCRIPTION_FILE "${CC_SOURCE_DIR}/README")
 INCLUDE(cmake/ConnectorName.cmake)
 IF(NOT PACKAGE_STATUS_SUFFIX)
-  SET(CPACK_SOURCE_PACKAGE_FILE_NAME "mariadb-connector-c-${CPACK_PACKAGE_VERSION}-src")
+  SET(CPACK_SOURCE_PACKAGE_FILE_NAME "pingkaidb-connector-c-${PINGKAIDB_CONNECTOR_VERSION}-src")
   IF(PACKAGE_PLATFORM_SUFFIX)
-    SET(CPACK_PACKAGE_FILE_NAME "mariadb-connector-c-${CPACK_PACKAGE_VERSION}-${PACKAGE_PLATFORM_SUFFIX}")
+    SET(CPACK_PACKAGE_FILE_NAME "pingkaidb-connector-c-${PINGKAIDB_CONNECTOR_VERSION}-${PACKAGE_PLATFORM_SUFFIX}")
   ELSE()
-    SET(CPACK_PACKAGE_FILE_NAME "mariadb-connector-c-${CPACK_PACKAGE_VERSION}-${system_name}-${CMAKE_SYSTEM_PROCESSOR}")
+    SET(CPACK_PACKAGE_FILE_NAME "pingkaidb-connector-c-${PINGKAIDB_CONNECTOR_VERSION}-${system_name}-${CMAKE_SYSTEM_PROCESSOR}")
   ENDIF()
 ELSE()
-  SET(CPACK_SOURCE_PACKAGE_FILE_NAME "mariadb-connector-c-${CPACK_PACKAGE_VERSION}-${PACKAGE_STATUS_SUFFIX}-src")
+  SET(CPACK_SOURCE_PACKAGE_FILE_NAME "pingkaidb-connector-c-${PINGKAIDB_CONNECTOR_VERSION}-${PACKAGE_STATUS_SUFFIX}-src")
   IF(PACKAGE_PLATFORM_SUFFIX)
-    SET(CPACK_PACKAGE_FILE_NAME "mariadb-connector-c-${CPACK_PACKAGE_VERSION}-${PACKAGE_STATUS_SUFFIX}-${PACKAGE_PLATFORM_SUFFIX}")
+    SET(CPACK_PACKAGE_FILE_NAME "pingkaidb-connector-c-${PINGKAIDB_CONNECTOR_VERSION}-${PACKAGE_STATUS_SUFFIX}-${PACKAGE_PLATFORM_SUFFIX}")
   ELSE()
-    SET(CPACK_PACKAGE_FILE_NAME "mariadb-connector-c-${CPACK_PACKAGE_VERSION}-${PACKAGE_STATUS_SUFFIX}-${system_name}-${CMAKE_SYSTEM_PROCESSOR}")
+    SET(CPACK_PACKAGE_FILE_NAME "pingkaidb-connector-c-${PINGKAIDB_CONNECTOR_VERSION}-${PACKAGE_STATUS_SUFFIX}-${system_name}-${CMAKE_SYSTEM_PROCESSOR}")
   ENDIF()
 ENDIF()
 # Build source packages
@@ -631,7 +644,8 @@ ELSE()
   SET(zlib_status "yes (using bundled zlib)")
 ENDIF()
 
-MESSAGE1(STATUS "MariaDB Connector/c configuration:
+MESSAGE1(STATUS "PingkaiDB Connector/C configuration:
+-- Product version: ${PINGKAIDB_CONNECTOR_VERSION} (libmariadb ABI ${CPACK_PACKAGE_VERSION})
 -- Static PLUGINS ${PLUGINS_STATIC}
 -- Dynamic PLUGINS ${PLUGINS_DYNAMIC}
 -- Disabled PLUGINS ${PLUGINS_DISABLED}
