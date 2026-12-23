@@ -101,35 +101,44 @@ IF(Python3_FOUND AND NOT IS_SUBPROJECT AND NOT PLUGIN_parsec_TYPE)
   SET_TESTS_PROPERTIES(package_license PROPERTIES TIMEOUT 120 LABELS "offline;packaging;license")
 ENDIF()
 
-IF(Python3_FOUND AND WITH_SSL STREQUAL "OPENSSL" AND PLUGIN_tidb_sm3_password_TYPE)
-  SET(SM3_CRYPTO_OK ${RUN_TLS})
-  IF(NOT SM3_CRYPTO_OK)
-    execute_process(COMMAND ${Python3_EXECUTABLE} -c "import cryptography"
-                    RESULT_VARIABLE SM3_CRYPTO_RC
-                    OUTPUT_QUIET
-                    ERROR_QUIET)
-    IF(SM3_CRYPTO_RC EQUAL 0)
-      SET(SM3_CRYPTO_OK 1)
-    ENDIF()
+IF(PLUGIN_tidb_sm3_password_TYPE)
+  ADD_EXECUTABLE(sm3_digest_test sm3_digest_test.c)
+  IF(WITH_SSL STREQUAL "OPENSSL")
+    TARGET_LINK_LIBRARIES(sm3_digest_test ${SSL_LIBRARIES})
   ENDIF()
-  IF(SM3_CRYPTO_OK)
-    ADD_EXECUTABLE(sm3_protocol_client sm3_protocol_client.c)
-    TARGET_LINK_LIBRARIES(sm3_protocol_client mariadbclient)
-    SET(SM3_PLUGIN_DIR ${CC_BINARY_DIR})
-    SET(SM3_TEST_OPTIONS)
-    IF(TARGET tidb_sm3_password)
-      ADD_DEPENDENCIES(sm3_protocol_client tidb_sm3_password)
-      SET(SM3_PLUGIN_DIR $<TARGET_FILE_DIR:tidb_sm3_password>)
-      LIST(APPEND SM3_TEST_OPTIONS --dynamic)
+  ADD_TEST(NAME auth_sm3_digest COMMAND $<TARGET_FILE:sm3_digest_test>)
+  SET_TESTS_PROPERTIES(auth_sm3_digest PROPERTIES TIMEOUT 30 LABELS "offline;auth;sm3")
+
+  IF(Python3_FOUND AND WITH_SSL)
+    SET(SM3_CRYPTO_OK ${RUN_TLS})
+    IF(NOT SM3_CRYPTO_OK)
+      execute_process(COMMAND ${Python3_EXECUTABLE} -c "import cryptography"
+                      RESULT_VARIABLE SM3_CRYPTO_RC
+                      OUTPUT_QUIET
+                      ERROR_QUIET)
+      IF(SM3_CRYPTO_RC EQUAL 0)
+        SET(SM3_CRYPTO_OK 1)
+      ENDIF()
     ENDIF()
-    IF(OPENSSL_VERSION VERSION_GREATER_EQUAL "3.0")
-      LIST(APPEND SM3_TEST_OPTIONS --openssl3)
+    IF(SM3_CRYPTO_OK)
+      ADD_EXECUTABLE(sm3_protocol_client sm3_protocol_client.c)
+      TARGET_LINK_LIBRARIES(sm3_protocol_client mariadbclient)
+      SET(SM3_PLUGIN_DIR ${CC_BINARY_DIR})
+      SET(SM3_TEST_OPTIONS)
+      IF(TARGET tidb_sm3_password)
+        ADD_DEPENDENCIES(sm3_protocol_client tidb_sm3_password)
+        SET(SM3_PLUGIN_DIR $<TARGET_FILE_DIR:tidb_sm3_password>)
+        LIST(APPEND SM3_TEST_OPTIONS --dynamic)
+      ENDIF()
+      IF(WITH_SSL STREQUAL "OPENSSL" AND OPENSSL_VERSION VERSION_GREATER_EQUAL "3.0")
+        LIST(APPEND SM3_TEST_OPTIONS --openssl3)
+      ENDIF()
+      ADD_TEST(NAME auth_sm3
+               COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/sm3_protocol.py
+                       --client $<TARGET_FILE:sm3_protocol_client>
+                       --plugin-dir ${SM3_PLUGIN_DIR} ${SM3_TEST_OPTIONS})
+      SET_TESTS_PROPERTIES(auth_sm3 PROPERTIES TIMEOUT 180 LABELS "offline;auth;sm3")
     ENDIF()
-    ADD_TEST(NAME auth_sm3
-             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/sm3_protocol.py
-                     --client $<TARGET_FILE:sm3_protocol_client>
-                     --plugin-dir ${SM3_PLUGIN_DIR} ${SM3_TEST_OPTIONS})
-    SET_TESTS_PROPERTIES(auth_sm3 PROPERTIES TIMEOUT 180 LABELS "offline;auth;sm3")
   ENDIF()
 ENDIF()
 

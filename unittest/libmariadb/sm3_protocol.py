@@ -25,6 +25,10 @@ OK = b"\0\0\0\x02\0\0\0"
 DENIED = b"\xff\x15\x04#28000Access denied by auth fixture"
 CLIENT_SSL = 0x0800
 PLUGIN = b"tidb_sm3_password"
+VERIFY_OK = 0
+VERIFY_TRUST = 1
+VERIFY_HOST = 2
+VERIFY_PERIOD = 8
 VECTORS = {
     "abc": (b"abc", bytes.fromhex(
         "66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0")),
@@ -139,13 +143,20 @@ def rejected(conn):
 def finish(conn, response, sequence, case):
     expected = VECTORS[case.get("password", "abc")][1]
     password = VECTORS[case.get("password", "abc")][0]
+    if case.get("mismatch"):
+        # Client requested MYSQL_DEFAULT_AUTH=tidb_sm3_password against a
+        # native greeting, so initial handshake carries empty auth data.
+        check(initial_auth(response) == b"", "expected empty initial auth on mismatch")
+        check(PLUGIN + b"\0" in response, "expected tidb_sm3_password plugin name")
     if case.get("change_user"):
         check(initial_auth(response) == expected, "initial SM3 response mismatch")
         send_packet(conn, sequence, OK)
         request = receive_packet(conn, 0)
         check(request[:1] == b"\x11", "expected COM_CHANGE_USER")
+        if case.get("default_auth") == "tidb_sm3_password":
+            check(PLUGIN + b"\0" in request, "expected tidb_sm3_password in COM_CHANGE_USER")
         sequence = 1
-    if case.get("switch") or case.get("change_user"):
+    if case.get("switch") or case.get("change_user") or case.get("mismatch"):
         send_packet(conn, sequence, b"\xfe" + PLUGIN + b"\0" + SCRAMBLE[::-1] + b"\0")
         digest = receive_packet(conn, sequence + 1)
         sequence += 2
@@ -165,14 +176,18 @@ def finish(conn, response, sequence, case):
 
 
 def serve(listener, case, contexts):
-    native = case.get("switch") or case.get("change_switch_reject")
+    native = (case.get("switch") or case.get("change_switch_reject") or
+              case.get("mismatch") or case.get("native_greeting"))
     plugin = b"mysql_native_password" if native else PLUGIN
     tls = case.get("tls", True)
+    # When default_auth=tidb_sm3_password, client rejects before sending
+    # HandshakeResponse41 even if the server greeted mysql_native_password.
+    client_starts_sm3 = (not native) or case.get("default_auth") == "tidb_sm3_password"
     with listener.accept()[0] as conn:
         conn.settimeout(8)
         send_packet(conn, 0, greeting(plugin, tls))
         if not tls:
-            if case.get("switch") or case.get("change_switch_reject"):
+            if not client_starts_sm3 and (case.get("switch") or case.get("change_switch_reject")):
                 receive_packet(conn, 1)
                 sequence = 2
                 if case.get("change_switch_reject"):
@@ -187,7 +202,7 @@ def serve(listener, case, contexts):
         context = contexts[case.get("certificate", "valid")]
         with context.wrap_socket(conn, server_side=True) as secure:
             check(secure.version() in ("TLSv1.2", "TLSv1.3"), "unexpected TLS version")
-            if case.get("reject") and not native:
+            if case.get("reject") and client_starts_sm3:
                 rejected(secure)
                 return
             response = receive_packet(secure, 2)
@@ -197,7 +212,10 @@ def serve(listener, case, contexts):
                     send_packet(secure, sequence, OK)
                     check(receive_packet(secure, 0)[:1] == b"\x11", "expected change user")
                     sequence = 1
-                send_packet(secure, sequence, b"\xfe" + PLUGIN + b"\0" + SCRAMBLE + b"\0")
+                if case.get("unterminated_switch"):
+                    send_packet(secure, sequence, b"\xfe" + PLUGIN)
+                else:
+                    send_packet(secure, sequence, b"\xfe" + PLUGIN + b"\0" + SCRAMBLE + b"\0")
                 rejected(secure)
                 return
             finish(secure, response, 3, case)
@@ -214,18 +232,19 @@ def run_case(args, name, case, directory, contexts):
             mode = case.get("mode", "strict")
             ca = "none" if case.get("untrusted") else str(directory / "ca.pem")
             plugin_dir = str(directory / "empty-plugins") if case.get("missing_plugin") else args.plugin_dir
+            default_auth = case.get("default_auth", "none")
             env = dict(os.environ)
             if case.get("crypto_unavailable"):
                 env["OPENSSL_CONF"] = str(directory / "null-provider.cnf")
             result = subprocess.run([args.client, str(listener.getsockname()[1]), mode,
                                      ca, plugin_dir, operation,
-                                     case.get("password", "abc")],
+                                     case.get("password", "abc"), default_auth],
                                     capture_output=True, text=True, timeout=12, env=env)
             server.result(timeout=10)
     check(result.returncode == 0, "client process failed")
     fields = result.stdout.split()
-    check(len(fields) == 6, "unexpected client result format")
-    connected, success, errno, state, cipher, leaked = fields
+    check(len(fields) == 7, "unexpected client result format")
+    connected, success, errno, state, cipher, leaked, verify_status = fields
     expected_errno = case.get("errno", 0)
     check(int(errno) == expected_errno, f"expected errno {expected_errno}, got {int(errno)}")
     check(state == case.get("state", "HY000" if expected_errno else "00000"), "unexpected SQLSTATE")
@@ -233,6 +252,11 @@ def run_case(args, name, case, directory, contexts):
     check(int(connected) == case.get("connected", not expected_errno or operation == "change_user"),
           "unexpected initial result")
     check(leaked == "0", "public test credential appeared in error")
+    if "verify_status" in case:
+        check(int(verify_status) == case["verify_status"],
+              f"expected verify_status {case['verify_status']}, got {int(verify_status)}")
+    elif expected_errno == 0:
+        check(int(verify_status) == VERIFY_OK, "expected VERIFY_OK on success")
     print(f"PASS {name}", flush=True)
 
 
@@ -279,21 +303,48 @@ def main():
                 for cut in range(7, len(reply)):
                     cases[f"{operation}_{full}_ok_{name}_cut_{cut}"] = {
                         operation: True, "full": full, "reply": reply[:cut], "errno": 2027}
+
+    # Explicit MYSQL_DEFAULT_AUTH=tidb_sm3_password coverage (direct, mismatch, change_user).
+    for password in VECTORS:
+        for full in (False, True):
+            suffix = "full" if full else "ok"
+            cases[f"default_auth_direct_{password}_{suffix}"] = {
+                "default_auth": "tidb_sm3_password", "password": password, "full": full}
+            cases[f"default_auth_mismatch_{password}_{suffix}"] = {
+                "default_auth": "tidb_sm3_password", "mismatch": True,
+                "password": password, "full": full}
+            cases[f"default_auth_change_user_{password}_{suffix}"] = {
+                "default_auth": "tidb_sm3_password", "change_user": True,
+                "password": password, "full": full}
+
     cases.update({
         "no_tls": {"tls": False, "errno": 2026},
         "no_tls_permissive": {"tls": False, "mode": "permissive", "errno": 2026},
         "switch_no_tls": {"tls": False, "switch": True, "mode": "permissive", "errno": 2026},
         "change_no_tls": {"tls": False, "change_switch_reject": True, "mode": "permissive", "errno": 2026},
-        "untrusted": {"untrusted": True, "reject": True, "errno": 2026},
-        "wrong_host": {"certificate": "wrong_host", "reject": True, "errno": 2026},
-        "expired": {"certificate": "expired", "reject": True, "errno": 2026},
+        "untrusted": {"untrusted": True, "reject": True, "errno": 2026, "verify_status": VERIFY_TRUST},
+        "wrong_host": {"certificate": "wrong_host", "reject": True, "errno": 2026, "verify_status": VERIFY_HOST},
+        "expired": {"certificate": "expired", "reject": True, "errno": 2026, "verify_status": VERIFY_PERIOD},
         "verification_disabled": {"mode": "permissive", "reject": True, "errno": 2026},
         "switch_verification_disabled": {"switch": True, "mode": "permissive", "reject": True, "errno": 2026},
         "change_verification_disabled": {"change_switch_reject": True, "mode": "permissive", "reject": True, "errno": 2026},
-        "switch_wrong_host": {"switch": True, "certificate": "wrong_host", "reject": True, "errno": 2026},
-        "change_wrong_host": {"change_switch_reject": True, "certificate": "wrong_host", "reject": True, "errno": 2026},
+        "switch_wrong_host": {"switch": True, "certificate": "wrong_host", "reject": True,
+                              "errno": 2026, "verify_status": VERIFY_HOST},
+        "change_wrong_host": {"change_switch_reject": True, "certificate": "wrong_host", "reject": True,
+                              "errno": 2026, "verify_status": VERIFY_OK},
         "switch_untrusted": {"switch": True, "untrusted": True, "mode": "permissive", "reject": True, "errno": 2026},
         "change_untrusted": {"change_switch_reject": True, "untrusted": True, "mode": "permissive", "reject": True, "errno": 2026},
+        "default_auth_no_tls": {"default_auth": "tidb_sm3_password", "native_greeting": True,
+                                "tls": False, "mode": "permissive", "errno": 2026},
+        "default_auth_wrong_host": {"default_auth": "tidb_sm3_password", "native_greeting": True,
+                                    "certificate": "wrong_host", "reject": True,
+                                    "errno": 2026, "verify_status": VERIFY_HOST},
+        "default_auth_verification_disabled": {"default_auth": "tidb_sm3_password", "native_greeting": True,
+                                               "mode": "permissive", "reject": True, "errno": 2026},
+        "switch_unterminated_auth_switch": {"switch": True, "reject": True,
+                                            "unterminated_switch": True, "errno": 2027},
+        "change_unterminated_auth_switch": {"change_switch_reject": True, "reject": True,
+                                            "unterminated_switch": True, "errno": 2027},
     })
     if args.dynamic:
         cases.update({
