@@ -42,9 +42,8 @@ static int check_hex(const char *label, const unsigned char *data, size_t len,
 int main(void)
 {
   unsigned char abcd64[64];
-  unsigned char buf[1000];
   unsigned char wipe_buf[64];
-  unsigned int i;
+  size_t i;
 
   if (strcmp(tidb_sm3_password_client_plugin.name, "tidb_sm3_password") != 0 ||
       tidb_sm3_password_client_plugin.type != MYSQL_CLIENT_AUTHENTICATION_PLUGIN ||
@@ -76,13 +75,14 @@ int main(void)
   {
     if (wipe_buf[i] != 0)
     {
-      fprintf(stderr, "FAIL sm3_secure_zero at byte %u\n", i);
+      fprintf(stderr, "FAIL sm3_secure_zero at byte %zu\n", i);
       return 1;
     }
   }
 
 #ifdef HAVE_OPENSSL
   {
+    unsigned char buf[1000];
     const EVP_MD *md= EVP_get_digestbyname("SM3");
     if (md)
     {
