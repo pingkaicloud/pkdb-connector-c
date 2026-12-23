@@ -87,6 +87,17 @@ IF(CRYPTO_PLUGIN)
                                 -fno-sanitize=shift)
   ENDIF()
 
+  # Independent SM3 plugin; other backends remain unsupported until they have
+  # a verified SM3 and channel implementation.
+  IF(WITH_SSL STREQUAL "OPENSSL")
+    REGISTER_PLUGIN(TARGET tidb_sm3_password
+                    TYPE AUTH
+                    CONFIGURATIONS DYNAMIC STATIC OFF
+                    DEFAULT DYNAMIC
+                    SOURCES ${AUTH_DIR}/tidb_sm3_pw.c
+                    LIBRARIES ${CRYPT_LIBS})
+  ENDIF()
+
   # SHA256 caching plugin for MySQL 8.0 connection
   REGISTER_PLUGIN(TARGET caching_sha2_password
                 TYPE AUTH
