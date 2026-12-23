@@ -97,7 +97,7 @@ IF(CRYPTO_PLUGIN)
   REGISTER_PLUGIN(TARGET tidb_sm3_password
                   TYPE AUTH
                   CONFIGURATIONS DYNAMIC STATIC OFF
-                  DEFAULT DYNAMIC
+                  DEFAULT STATIC
                   SOURCES ${AUTH_DIR}/tidb_sm3_pw.c
                   LIBRARIES ${SM3_LIBS})
 

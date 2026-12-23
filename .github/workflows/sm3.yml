@@ -36,38 +36,41 @@ jobs:
             sudo apt-get install -y clang
           fi
 
-      - name: Build and test dynamic plugin + installed SDK consumers
+      - name: Build and test default static plugin + installed SDK consumers
         env:
           CC: ${{ matrix.compiler }}
           CXX: ${{ matrix.compiler == 'clang' && 'clang++' || 'g++' }}
         run: |
-          cmake -S . -B build-dyn \
+          cmake -S . -B build-static \
             -DCMAKE_C_COMPILER="$CC" \
             -DWITH_SSL=OPENSSL \
             -DWITH_UNIT_TESTS=ON
-          cmake --build build-dyn -j"$(nproc)"
+          cmake --build build-static -j"$(nproc)"
 
-          ctest --test-dir build-dyn/unittest/libmariadb -N | grep -q 'auth_sm3_digest'
-          ctest --test-dir build-dyn/unittest/libmariadb -N | grep -q 'auth_sm3$'
-          ctest --test-dir build-dyn/unittest/libmariadb \
+          ctest --test-dir build-static/unittest/libmariadb -N | grep -q 'auth_sm3_digest'
+          ctest --test-dir build-static/unittest/libmariadb -N | grep -q 'auth_sm3$'
+          ctest --test-dir build-static/unittest/libmariadb \
             -R '^(auth_sm3_digest|auth_sm3|internal|dyncol)$' \
             --output-on-failure -V
 
           # Isolated SDK installation and consumer verification (C dynamic, C++ dynamic, C static).
-          INSTALL_PREFIX="$PWD/install-dyn"
-          cmake --install build-dyn --prefix "$INSTALL_PREFIX"
-          test -f "$INSTALL_PREFIX/lib/mariadb/plugin/tidb_sm3_password.so"
+          INSTALL_PREFIX="$PWD/install-static"
+          EMPTY_PLUGINS="$PWD/empty-plugins"
+          mkdir -p "$EMPTY_PLUGINS"
+          cmake --install build-static --prefix "$INSTALL_PREFIX"
+          test ! -e "$INSTALL_PREFIX/lib/mariadb/plugin/tidb_sm3_password.so"
 
           CFLAGS=$("$INSTALL_PREFIX/bin/mariadb_config" --cflags)
           LIBS=$("$INSTALL_PREFIX/bin/mariadb_config" --libs)
+          LIBS_SYS=$("$INSTALL_PREFIX/bin/mariadb_config" --libs_sys)
           $CC -Wall -Wextra -Werror unittest/libmariadb/sm3_protocol_client.c \
             $CFLAGS $LIBS -Wl,-rpath,"$INSTALL_PREFIX/lib/mariadb" \
             -o installed_c_dyn
           ldd ./installed_c_dyn | grep -F "$INSTALL_PREFIX/lib/mariadb/libmariadb.so"
           python unittest/libmariadb/sm3_protocol.py \
             --client ./installed_c_dyn \
-            --plugin-dir "$INSTALL_PREFIX/lib/mariadb/plugin" \
-            --dynamic --openssl3
+            --plugin-dir "$EMPTY_PLUGINS" \
+            --openssl3
 
           cat <<'EOF' > consumer_check.cpp
           #include <mysql.h>
@@ -86,31 +89,44 @@ jobs:
           ldd ./installed_cpp_dyn | grep -F "$INSTALL_PREFIX/lib/mariadb/libmariadb.so"
           ./installed_cpp_dyn
 
-          LIBS_SYS=$("$INSTALL_PREFIX/bin/mariadb_config" --libs_sys)
           $CC -Wall -Wextra -Werror unittest/libmariadb/sm3_protocol_client.c \
             $CFLAGS "$INSTALL_PREFIX/lib/mariadb/libmariadbclient.a" \
             $LIBS_SYS -lpthread \
             -o installed_c_static
           python unittest/libmariadb/sm3_protocol.py \
             --client ./installed_c_static \
-            --plugin-dir "$INSTALL_PREFIX/lib/mariadb/plugin" \
-            --dynamic --openssl3
+            --plugin-dir "$EMPTY_PLUGINS" \
+            --openssl3
 
-      - name: Build and test static plugin
+      - name: Build and test dynamic plugin override + installed plugin
         env:
           CC: ${{ matrix.compiler }}
         run: |
-          cmake -S . -B build-static \
+          cmake -S . -B build-dyn \
             -DCMAKE_C_COMPILER="$CC" \
             -DWITH_SSL=OPENSSL \
-            -DCLIENT_PLUGIN_TIDB_SM3_PASSWORD=STATIC \
+            -DCLIENT_PLUGIN_TIDB_SM3_PASSWORD=DYNAMIC \
             -DWITH_UNIT_TESTS=ON
-          cmake --build build-static -j"$(nproc)"
-          ctest --test-dir build-static/unittest/libmariadb -N | grep -q 'auth_sm3_digest'
-          ctest --test-dir build-static/unittest/libmariadb -N | grep -q 'auth_sm3$'
-          ctest --test-dir build-static/unittest/libmariadb \
+          cmake --build build-dyn -j"$(nproc)"
+          ctest --test-dir build-dyn/unittest/libmariadb -N | grep -q 'auth_sm3_digest'
+          ctest --test-dir build-dyn/unittest/libmariadb -N | grep -q 'auth_sm3$'
+          ctest --test-dir build-dyn/unittest/libmariadb \
             -R '^(auth_sm3_digest|auth_sm3)$' \
             --output-on-failure -V
+
+          INSTALL_DYN="$PWD/install-dyn"
+          cmake --install build-dyn --prefix "$INSTALL_DYN"
+          test -f "$INSTALL_DYN/lib/mariadb/plugin/tidb_sm3_password.so"
+          CFLAGS=$("$INSTALL_DYN/bin/mariadb_config" --cflags)
+          LIBS=$("$INSTALL_DYN/bin/mariadb_config" --libs)
+          $CC -Wall -Wextra -Werror unittest/libmariadb/sm3_protocol_client.c \
+            $CFLAGS $LIBS -Wl,-rpath,"$INSTALL_DYN/lib/mariadb" \
+            -o installed_dyn_plugin_client
+          ldd ./installed_dyn_plugin_client | grep -F "$INSTALL_DYN/lib/mariadb/libmariadb.so"
+          python unittest/libmariadb/sm3_protocol.py \
+            --client ./installed_dyn_plugin_client \
+            --plugin-dir "$INSTALL_DYN/lib/mariadb/plugin" \
+            --dynamic --openssl3
 
       - name: Build with SM3 plugin OFF
         env:
@@ -139,7 +155,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install cryptography
 
-      - name: Build and run sanitizer tests
+      - name: Build and run sanitizer tests (default static + dynamic override)
         env:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
@@ -154,6 +170,18 @@ jobs:
           ctest --test-dir build-asan/unittest/libmariadb -N | grep -q 'auth_sm3_digest'
           ctest --test-dir build-asan/unittest/libmariadb -N | grep -q 'auth_sm3$'
           ctest --test-dir build-asan/unittest/libmariadb \
+            -R '^(auth_sm3_digest|auth_sm3)$' \
+            --output-on-failure -V
+
+          cmake -S . -B build-asan-dyn \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DWITH_ASAN=ON \
+            -DWITH_UBSAN=ON \
+            -DWITH_SSL=OPENSSL \
+            -DCLIENT_PLUGIN_TIDB_SM3_PASSWORD=DYNAMIC \
+            -DWITH_UNIT_TESTS=ON
+          cmake --build build-asan-dyn -j"$(nproc)"
+          ctest --test-dir build-asan-dyn/unittest/libmariadb \
             -R '^(auth_sm3_digest|auth_sm3)$' \
             --output-on-failure -V
 
@@ -175,7 +203,7 @@ jobs:
           python -m pip install --upgrade pip
           pip install cryptography
 
-      - name: Build and test dynamic GnuTLS plugin
+      - name: Build and test default static GnuTLS plugin
         run: |
           cmake -S . -B build-gnutls \
             -DWITH_SSL=GNUTLS \
@@ -187,14 +215,14 @@ jobs:
             -R '^(auth_sm3_digest|auth_sm3)$' \
             --output-on-failure -V
 
-      - name: Build and test static GnuTLS plugin
+      - name: Build and test dynamic GnuTLS plugin override
         run: |
-          cmake -S . -B build-gnutls-static \
+          cmake -S . -B build-gnutls-dyn \
             -DWITH_SSL=GNUTLS \
-            -DCLIENT_PLUGIN_TIDB_SM3_PASSWORD=STATIC \
+            -DCLIENT_PLUGIN_TIDB_SM3_PASSWORD=DYNAMIC \
             -DWITH_UNIT_TESTS=ON
-          cmake --build build-gnutls-static -j"$(nproc)"
-          ctest --test-dir build-gnutls-static/unittest/libmariadb \
+          cmake --build build-gnutls-dyn -j"$(nproc)"
+          ctest --test-dir build-gnutls-dyn/unittest/libmariadb \
             -R '^(auth_sm3_digest|auth_sm3)$' \
             --output-on-failure -V
 
