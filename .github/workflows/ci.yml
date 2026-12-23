@@ -50,7 +50,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           path: connector-src
-          fetch-depth: 1
+          fetch-depth: 0
 
       - name: Retrieve server ${{ matrix.server.version }}
         shell: bash
