@@ -5,6 +5,54 @@
 #include <ma_common.h>
 #include <ma_crypt.h>
 #include <mysql/client_plugin.h>
+#ifdef HAVE_TLS
+#include <ma_tls.h>
+#endif
+#ifdef HAVE_OPENSSL
+#include <openssl/ssl.h>
+#endif
+
+static void ma_auth_secure_zero(void *ptr, size_t len)
+{
+  volatile unsigned char *p= (volatile unsigned char *)ptr;
+  if (!p)
+    return;
+  while (len--)
+    *p++= 0;
+}
+
+/* Protect the seed-independent SM3 credential on every authentication write,
+   including initial TLS upgrade and plugin switches. */
+static int sm3_verify_channel(MYSQL *mysql, my_bool update_tls_validation)
+{
+#if defined(HAVE_OPENSSL) || defined(HAVE_GNUTLS) || defined(HAVE_SCHANNEL)
+  if (mysql->net.pvio && mysql->net.pvio->ctls &&
+      mysql->net.pvio->ctls->ssl &&
+      mysql->host && mysql->host[0] &&
+      mysql->options.extension && mysql->extension &&
+      !mysql->options.extension->tls_allow_invalid_server_cert &&
+      !mysql->net.tls_verify_status && !mysql->extension->tls_validation)
+  {
+#ifdef HAVE_OPENSSL
+    if (SSL_get_verify_result((SSL *)mysql->net.pvio->ctls->ssl) == X509_V_OK)
+#endif
+    {
+      if (!ma_tls_verify_server_cert(mysql->net.pvio->ctls,
+            MARIADB_TLS_VERIFY_PERIOD | MARIADB_TLS_VERIFY_HOST |
+            MARIADB_TLS_VERIFY_TRUST | MARIADB_TLS_VERIFY_REVOKED))
+        return 0;
+      if (update_tls_validation && mysql->net.tls_verify_status)
+        mysql->extension->tls_validation= mysql->net.tls_verify_status;
+    }
+  }
+#else
+  (void)update_tls_validation;
+#endif
+  my_set_error(mysql, CR_SSL_CONNECTION_ERROR, SQLSTATE_UNKNOWN,
+               ER(CR_SSL_CONNECTION_ERROR),
+               "tidb_sm3_password requires TLS with trusted server identity");
+  return 1;
+}
 
 typedef struct st_mysql_client_plugin_AUTHENTICATION auth_plugin_t;
 static int client_mpvio_write_packet(struct st_plugin_vio*, const uchar*, int);
@@ -226,8 +274,13 @@ static int send_change_user_packet(MCPVIO_EXT *mpvio,
   int res= 1;
   size_t conn_attr_len= (mysql->options.extension) ? 
                          mysql->options.extension->connect_attrs_len : 0;
+  size_t buff_len= USERNAME_LENGTH+1 + (size_t)data_len+1 + NAME_LEN+1 + 2 + NAME_LEN+1 + 9 + conn_attr_len;
 
-  buff= malloc(USERNAME_LENGTH+1 + data_len+1 + NAME_LEN+1 + 2 + NAME_LEN+1 + 9 + conn_attr_len);
+  if (!(buff= malloc(buff_len)))
+  {
+    my_set_error(mysql, CR_OUT_OF_MEMORY, SQLSTATE_UNKNOWN, 0);
+    return 1;
+  }
 
   end= ma_strmake(buff, mysql->user, USERNAME_LENGTH) + 1;
 
@@ -276,6 +329,7 @@ static int send_change_user_packet(MCPVIO_EXT *mpvio,
                       buff, (ulong)(end-buff), 1, NULL);
 
 error:
+  ma_auth_secure_zero(buff, buff_len);
   free(buff);
   return res;
 }
@@ -288,8 +342,10 @@ static int send_client_reply_packet(MCPVIO_EXT *mpvio,
   MYSQL *mysql= mpvio->mysql;
   NET *net= &mysql->net;
   char *buff, *end;
+  int res= 1;
   size_t conn_attr_len= (mysql->options.extension) ? 
                          mysql->options.extension->connect_attrs_len : 0;
+  size_t buff_len= 33 + USERNAME_LENGTH + (size_t)data_len + NAME_LEN + NAME_LEN + conn_attr_len + 9;
   size_t proxy_header_len= 0;
   char *proxy_header=
       (mysql->options.extension) ? mysql->options.extension->proxy_header : NULL;
@@ -297,7 +353,7 @@ static int send_client_reply_packet(MCPVIO_EXT *mpvio,
     proxy_header_len= mysql->options.extension->proxy_header_len;
 
   /* see end= buff+32 below, fixed size of the packet is 32 bytes */
-  if (!(buff= malloc(33 + USERNAME_LENGTH + data_len + NAME_LEN + NAME_LEN + conn_attr_len + 9)))
+  if (!(buff= malloc(buff_len)))
   {
     my_set_error(mysql, CR_OUT_OF_MEMORY, SQLSTATE_UNKNOWN, 0);
     goto error;
@@ -492,6 +548,13 @@ static int send_client_reply_packet(MCPVIO_EXT *mpvio,
   }
 #endif /* HAVE_TLS */
 
+  /* The initial plugin runs before TLS is upgraded by this function. Check
+     the established channel here, before copying/sending any SM3 response.
+     Do not use the local-address or password-binding trust exceptions. */
+  if (!strcmp(mpvio->plugin->name, "tidb_sm3_password") &&
+      sm3_verify_channel(mysql, TRUE))
+    goto error;
+
   /* This needs to be changed as it's not useful with big packets */
   if (mysql->user && mysql->user[0])
     ma_strmake(end, mysql->user, USERNAME_LENGTH);
@@ -567,12 +630,12 @@ static int send_client_reply_packet(MCPVIO_EXT *mpvio,
                         errno);
     goto error;
   }
-  free(buff);
-  return 0;
+  res= 0;
 
 error:
+  ma_auth_secure_zero(buff, buff_len);
   free(buff);
-  return 1;
+  return res;
 }
 
 /**
@@ -651,6 +714,14 @@ static int client_mpvio_write_packet(struct st_plugin_vio *mpv,
 {
   int res;
   MCPVIO_EXT *mpvio= (MCPVIO_EXT*)mpv;
+
+  if (!strcmp(mpvio->plugin->name, "tidb_sm3_password"))
+  {
+    /* All later writes and COM_CHANGE_USER already have a transport. */
+    if ((mpvio->packets_written || mpvio->mysql_change_user) &&
+        sm3_verify_channel(mpvio->mysql, !mpvio->mysql_change_user))
+      return 1;
+  }
 
   if (mpvio->packets_written == 0)
   {
@@ -779,7 +850,11 @@ int run_plugin_auth(MYSQL *mysql, char *data, uint data_len,
   }
   if (!(auth_plugin= (auth_plugin_t*) mysql_client_find_plugin(mysql,
                      auth_plugin_name, MYSQL_CLIENT_AUTHENTICATION_PLUGIN)))
+  {
+    if (!strcmp(auth_plugin_name, "tidb_sm3_password"))
+      return 1;  /* Preserve the plugin loader's diagnostic; no fallback. */
     auth_plugin= &dummy_fallback_client_plugin;
+  }
 
   mysql->net.last_errno= 0; /* just in case */
 
@@ -864,14 +939,27 @@ retry:
     {
       /* new "use different plugin" packet */
       uint len;
+      uchar *terminator= memchr(mysql->net.read_pos + 1, 0, pkt_length - 1);
+      /* ma_net_read's appended NUL protects string operations, but is not
+         part of the AuthSwitchRequest. Require the protocol's terminator
+         before deriving the seed bounds or looking up a new plugin. */
+      if (!terminator)
+      {
+        my_set_error(mysql, CR_MALFORMED_PACKET, SQLSTATE_UNKNOWN, 0);
+        return 1;
+      }
       auth_plugin_name= (char*)mysql->net.read_pos + 1;
-      len= (uint)strlen(auth_plugin_name); /* safe as ma_net_read always appends \0 */
+      len= (uint)(terminator - mysql->net.read_pos - 1);
       mpvio.cached_server_reply.pkt_len= pkt_length - len - 2;
       mpvio.cached_server_reply.pkt= mysql->net.read_pos + len + 2;
     }
     if (!(auth_plugin= (auth_plugin_t *) mysql_client_find_plugin(mysql,
                          auth_plugin_name, MYSQL_CLIENT_AUTHENTICATION_PLUGIN)))
+    {
+      if (!strcmp(auth_plugin_name, "tidb_sm3_password"))
+        return 1;
       auth_plugin= &dummy_fallback_client_plugin;
+    }
 
     /* can we use this plugin with this tls server cert ? */
     if ((mysql->net.tls_verify_status) &&

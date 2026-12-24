@@ -87,6 +87,20 @@ IF(CRYPTO_PLUGIN)
                                 -fno-sanitize=shift)
   ENDIF()
 
+  # Independent SM3 plugin: OpenSSL uses EVP SM3; GnuTLS and Schannel use the
+  # built-in portable SM3 implementation in tidb_sm3_pw.c.
+  IF(WITH_SSL STREQUAL "OPENSSL")
+    SET(SM3_LIBS ${CRYPT_LIBS})
+  ELSE()
+    SET(SM3_LIBS)
+  ENDIF()
+  REGISTER_PLUGIN(TARGET tidb_sm3_password
+                  TYPE AUTH
+                  CONFIGURATIONS DYNAMIC STATIC OFF
+                  DEFAULT STATIC
+                  SOURCES ${AUTH_DIR}/tidb_sm3_pw.c
+                  LIBRARIES ${SM3_LIBS})
+
   # SHA256 caching plugin for MySQL 8.0 connection
   REGISTER_PLUGIN(TARGET caching_sha2_password
                 TYPE AUTH
